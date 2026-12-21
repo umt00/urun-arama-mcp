@@ -5,10 +5,31 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Senaryo testleri gerçek bir Elasticsearch'e karşı koşar (mock veri).
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.13.4
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -s http://localhost:9200 >/dev/null || exit 1"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 30
 
     steps:
       - name: Checkout repository
@@ -29,6 +50,9 @@ jobs:
 
       - name: Run Ruff Linter
         run: uv run ruff check .
+
+      - name: Seed mock Elasticsearch
+        run: uv run python mock_environment/seed_mock_es.py
 
       - name: Run Pytest
         run: uv run pytest -v
